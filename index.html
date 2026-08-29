@@ -227,11 +227,11 @@
   @keyframes bobUp  { 0%,100%{ transform:translateY(16px)  scale(1) } 50%{ transform:translateY(-16px) scale(1.07) } }
 
   #hand{
-    position:absolute; width:104px; height:136px; opacity:0; z-index:22;
+    position:absolute; width:100px; height:141px; opacity:0; z-index:22;
     pointer-events:none; will-change:transform,opacity;
-    filter:drop-shadow(0 8px 10px rgba(0,0,0,.32));
+    filter:drop-shadow(0 4px 7px rgba(0,0,0,.38));
   }
-  #hand svg{ width:100%; height:100%; display:block; }
+  #hand img{ width:100%; height:100%; display:block; }
 
   /* ---------- the balance ---------- */
   #balance{ position:absolute; inset:0; pointer-events:none; }
@@ -364,14 +364,7 @@
     </div>
 
     <div id="hand">
-      <svg viewBox="0 0 104 136">
-        <g stroke="#3B2A1B" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
-          <rect x="36" y="6"  width="25" height="70" rx="12.5" fill="#FFF1DC"/>
-          <rect x="59" y="44" width="23" height="50" rx="11.5" fill="#FFE6C4"/>
-          <rect x="15" y="54" width="23" height="46" rx="11.5" fill="#FFE6C4"/>
-          <rect x="17" y="62" width="68" height="62" rx="26"   fill="#FFF1DC"/>
-        </g>
-      </svg>
+      <img id="handImg" alt="">
     </div>
 
     <button id="againBtn" hidden>Play Again</button>
@@ -658,7 +651,8 @@ const A = {
   eleph    : "game assets/toy elephant .webp",
   dog      : "game assets/toy dog.webp",
   lunchbox : "game assets/lunch box.webp",
-  eraser   : "game assets/eraser.webp"
+  eraser   : "game assets/eraser.webp",
+  hand     : "game assets/handNudge.webp"
 };
 
 /* Bird's cap-to-feet height on screen. bird.png is 345x316 with 310px of
@@ -725,7 +719,7 @@ const birdWrap=$('birdWrap'), birdA=$('birdA'), birdB=$('birdB'), shadowEl=$('sh
 const bubble=$('bubble'), bubbleText=$('bubbleText');
 const balanceEl=$('balance');
 const sitBird=$('sitBird'), stoneImg=$('stoneImg'), tableImg=$('tableImg');
-const arrowDown=$('arrowDown'), arrowUp=$('arrowUp'), handEl=$('hand');
+const arrowDown=$('arrowDown'), arrowUp=$('arrowUp'), handEl=$('hand'), handImg=$('handImg');
 const gateEl=$('gate'), gateL=$('gateL'), gateR=$('gateR'), gbL=$('gbL'), gbR=$('gbR');
 const sndBtn=$('sndBtn'), againBtn=$('againBtn');
 againBtn.addEventListener('click', ()=>{ SFX.pop(); restart(); });
@@ -1458,6 +1452,7 @@ function layerOn(el, hint='transform, opacity'){
    done and that element keeps its original URL.
    ========================================================= */
 const ASSET_BYTES = {   // real on-disk sizes, generated from the files
+  "game assets/handNudge.webp": 6552,
   "weight machine/mid part of weight machine.webp": 8614,
   "weight machine/whole weight stand.webp": 12620,
   "bird/bird sit in balanced.webp": 12934,
@@ -1625,6 +1620,7 @@ async function boot(){
   setImg(startBg, 'startBg');
   setImg(startBtnImg, 'startBtn');
   setImg(gameBg, 'gameBg');
+  setImg(handImg, 'hand');
 
   // ---- audio plays from the preloaded copies too ----
   bgm.src = srcFor(BGM_SRC);  withBlobFallback(bgm, BGM_SRC);
@@ -2417,9 +2413,10 @@ function toStage(e){
   const r = stage.getBoundingClientRect(), k = r.width/1920;
   return { x:(e.clientX-r.left)/k, y:(e.clientY-r.top)/k };
 }
-/* the index fingertip sits at (48.5, 12) inside the 104x136 hand svg, so
-   these coords are where the FINGER points, not where the box goes */
-const setHand = (fx,fy)=>{ handEl.style.left=(fx-48.5)+'px'; handEl.style.top=(fy-12)+'px'; };
+/* the index fingertip sits at (95, 6) in the 254x358 handNudge artwork, which
+   is 37.4, 2.4 once it is drawn at 100x141 — so these coords are where the
+   FINGER points, not where the box goes */
+const setHand = (fx,fy)=>{ handEl.style.left=(fx-37.4)+'px'; handEl.style.top=(fy-2.4)+'px'; };
 
 /* home: where it lives on the table | side: which pan | off: its seat in that
    pan | W,H: its drawn size. Resolves once the child has dropped it in. */
