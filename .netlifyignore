@@ -1,0 +1,7 @@
+# macOS junk
+.DS_Store
+# superseded source art (PNG/MP3) — the game ships WebP/Ogg
+_source-assets/
+# dev tooling & scratch
+node_modules/
+*.log
