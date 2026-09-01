@@ -502,44 +502,47 @@ const SC4 = {
 
 /* Everything that can be dragged into a pan. `home` is where it waits on the
    table (base resting on the surface at y 900) and `off` is its seat inside
-   the pan: centred on the pan and resting just above the bowl floor. */
+   the pan: centred on the pan and resting just above the bowl floor.
+   Nothing belongs to a particular pan — the child drops each thing in
+   whichever pan they like, and the beam answers accordingly. */
 const THINGS = {
   /* Sized by one rule so weight reads at a glance: a HEAVY thing's larger
      artwork dimension is 215px, a LIGHT one's is 150px — so in every round
      the heavy object is visibly the bigger of the pair. `home` puts it on
-     the table (base on the surface at y 900); `off` seats it centred in the
-     pan with its base just above the bowl floor. */
-  apple  : { img:'appleImg', src:'apple', w:171, h:171, pan:'R',
+     the table (base on the surface at y 900); `off` seats it centred in
+     EITHER pan, base just above the bowl floor — the two pans are identical,
+     so one pair of offsets serves both. */
+  apple  : { img:'appleImg', src:'apple', w:171, h:171,
              home:{x:1002.7, y:740.6}, off:{dx:69.7, dy:230.1} },
-  melon  : { img:'melonImg', src:'melon', w:225, h:225, pan:'L',
+  melon  : { img:'melonImg', src:'melon', w:225, h:225,
              home:{x:717.6, y:679.8}, off:{dx:44.6, dy:169.3} },
-  feather: { img:'featherImg', src:'feather', w:162, h:162, pan:'R',
+  feather: { img:'featherImg', src:'feather', w:162, h:162,
              home:{x:1004.5, y:744.3}, off:{dx:71.5, dy:233.8} },
-  rock   : { img:'stoneImg', src:'stone', w:273, h:182, pan:'L',
+  rock   : { img:'stoneImg', src:'stone', w:273, h:182,
              home:{x:693.0, y:733.3}, off:{dx:20.0, dy:222.8} },
-  book   : { img:'bookImg', src:'book', w:241, h:241, pan:'L',
+  book   : { img:'bookImg', src:'book', w:241, h:241,
              home:{x:709.2, y:673.4}, off:{dx:36.2, dy:162.9} },
-  pencil : { img:'pencilImg', src:'pencil', w:170, h:113, pan:'R',
+  pencil : { img:'pencilImg', src:'pencil', w:170, h:113,
              home:{x:1002.6, y:791.4}, off:{dx:69.6, dy:280.9} },
-  ball   : { img:'footballImg', src:'football', w:242, h:221, pan:'L',
+  ball   : { img:'footballImg', src:'football', w:242, h:221,
              home:{x:709.6, y:682.3}, off:{dx:36.6, dy:171.8} },
-  toy    : { img:'gballImg', src:'gball', w:160, h:160, pan:'R',
+  toy    : { img:'gballImg', src:'gball', w:160, h:160,
              home:{x:1010.2, y:746.3}, off:{dx:77.2, dy:235.8} },
-  bus    : { img:'busImg', src:'bus', w:224, h:150, pan:'L',
+  bus    : { img:'busImg', src:'bus', w:224, h:150,
              home:{x:718.6, y:753.5}, off:{dx:45.6, dy:243.0} },
-  bike   : { img:'bikeImg', src:'bike', w:166, h:110, pan:'R',
+  bike   : { img:'bikeImg', src:'bike', w:166, h:110,
              home:{x:1005.8, y:792.3}, off:{dx:72.8, dy:281.8} },
-  laptop : { img:'laptopImg', src:'laptop', w:231, h:154, pan:'L',
+  laptop : { img:'laptopImg', src:'laptop', w:231, h:154,
              home:{x:714.3, y:746.9}, off:{dx:41.3, dy:236.4} },
-  mobile : { img:'mobileImg', src:'mobile', w:104, h:156, pan:'R',
+  mobile : { img:'mobileImg', src:'mobile', w:104, h:156,
              home:{x:1037.6, y:746.9}, off:{dx:104.6, dy:236.4} },
-  eleph  : { img:'elephImg', src:'eleph', w:252, h:231, pan:'L',
+  eleph  : { img:'elephImg', src:'eleph', w:252, h:231,
              home:{x:700.8, y:675.9}, off:{dx:27.8, dy:165.4} },
-  dog    : { img:'dogImg', src:'dog', w:159, h:159, pan:'R',
+  dog    : { img:'dogImg', src:'dog', w:159, h:159,
              home:{x:1009.5, y:745.1}, off:{dx:76.5, dy:234.6} },
-  lunch  : { img:'lunchImg', src:'lunchbox', w:229, h:153, pan:'L',
+  lunch  : { img:'lunchImg', src:'lunchbox', w:229, h:153,
              home:{x:713.6, y:750.4}, off:{dx:40.6, dy:239.9} },
-  eraser : { img:'eraserImg', src:'eraser', w:162, h:108, pan:'R',
+  eraser : { img:'eraserImg', src:'eraser', w:162, h:108,
              home:{x:1008.5, y:797.0}, off:{dx:75.5, dy:286.5} }
 };
 
@@ -2248,31 +2251,34 @@ async function playRound(r){
 
   // ---- the light one first ----
   await qbarSay(r.lines.first);
-  await dragToPan(A.el, A.home, A.pan, A.off, A.w, A.h);
+  const sideA = await dragToPan(A.el, A.home, ['L','R'], A.off, A.w, A.h);
   SFX.creak();
-  await tiltTo(dir(A.pan)*SC3.TILT*0.55, 1100);   // one thing in: no arrows yet
+  await tiltTo(dir(sideA)*SC3.TILT*0.55, 1100);   // one thing in: no arrows yet
   await wait(520);
 
-  // ---- then the heavy one ----
+  // ---- then the heavy one, into whichever pan is still empty ----
+  const sideB = (sideA==='L' ? 'R' : 'L');
   await qbarSay(r.lines.second);
-  await dragToPan(B.el, B.home, B.pan, B.off, B.w, B.h);
-  const heavy = THINGS[r.heavy], light = (heavy===A ? B : A);
+  await dragToPan(B.el, B.home, sideB, B.off, B.w, B.h);
+  const heavy = THINGS[r.heavy];
+  const heavySide = (heavy===A ? sideA : sideB);
+  const lightSide = (heavySide==='L' ? 'R' : 'L');
   SFX.creak();
-  await tiltTo(dir(heavy.pan)*SC3.TILT, 1500);
+  await tiltTo(dir(heavySide)*SC3.TILT, 1500);
 
   // ---- both in: each side gets its own arrow and its own line ----
   await wait(340);
-  showArrow(arrowDown, heavy.pan, 'down');
+  showArrow(arrowDown, heavySide, 'down');
   await qbarSay(r.lines.heavier);
   await wait(240);
-  showArrow(arrowUp, light.pan, 'up');
+  showArrow(arrowUp, lightSide, 'up');
   await qbarSay(r.lines.lighter);
 
   // ---- and a little celebration ----
   await wait(260);
   SFX.tada();
   const k = BAL.group.scale;
-  const hp = riderStage(heavy.pan, heavy.off.dx, heavy.off.dy);
+  const hp = riderStage(heavySide, heavy.off.dx, heavy.off.dy);
   const hx = hp.x + heavy.w*k/2, hy = hp.y + heavy.h*k*0.4;
   burst(hx, hy, 42, 1.25);
   ringWave(hx, hy, '#FFE9A8');
@@ -2418,43 +2424,67 @@ function toStage(e){
    FINGER points, not where the box goes */
 const setHand = (fx,fy)=>{ handEl.style.left=(fx-37.4)+'px'; handEl.style.top=(fy-2.4)+'px'; };
 
-/* home: where it lives on the table | side: which pan | off: its seat in that
-   pan | W,H: its drawn size. Resolves once the child has dropped it in. */
+/* home: where it lives on the table | sides: the pans that will take it —
+   'L', 'R', or ['L','R'] to let the child put it wherever they like |
+   off: its seat in a pan (the two pans are the same size, so one pair of
+   offsets fits both) | W,H: its drawn size.
+   Resolves with the pan it actually ended up in. */
 let cancelActiveDrag = null;
-function dragToPan(el, home, side, off, W, H){
+function dragToPan(el, home, sides, off, W, H){
   if(cancelActiveDrag) cancelActiveDrag();    // an earlier drag must not still be listening
+  const SIDES = (Array.isArray(sides) ? sides : [sides]).filter(s => s==='L' || s==='R');
+  const OTHER = ['L','R'].filter(s => !SIDES.includes(s));
   return new Promise(resolve=>{
     let dragging=false, grabX=0, grabY=0, finished=false, hintToken=0;
 
     const at     = ()=> ({ x:parseFloat(el.style.left), y:parseFloat(el.style.top) });
-    const target = ()=> riderStage(side, off.dx, off.dy);
+    const seatOf = side => riderStage(side, off.dx, off.dy);
     // the whole pan is the drop zone, generously padded — asking a child to
     // hit a point is far too fussy
-    const panRect = ()=>{
+    const panRect = side => {
       const p = groupToStage(TRAY_AT[side].x, TRAY_AT[side].y), k = BAL.group.scale;
       return { x:p.x, y:p.y, w:BAL.tray.w*k, h:BAL.tray.h*k };
     };
-    let tries=0;
-    function overPan(a){
-      const r=panRect(), PAD=140;
+    const padded = (r, a, PAD) => {
       const cx=a.x+W/2, cy=a.y+H/2;
-      // 1. anywhere over the pan (generously padded)
-      if(cx>r.x-PAD && cx<r.x+r.w+PAD && cy>r.y-PAD && cy<r.y+r.h+PAD) return true;
+      return cx>r.x-PAD && cx<r.x+r.w+PAD && cy>r.y-PAD && cy<r.y+r.h+PAD;
+    };
+    // of the pans on offer, the one the thing is nearest to right now
+    function nearestSide(a){
+      const cx=a.x+W/2, cy=a.y+H/2;
+      let best=SIDES[0], bd=Infinity;
+      SIDES.forEach(s=>{
+        const r=panRect(s);
+        const d=Math.hypot(cx-(r.x+r.w/2), cy-(r.y+r.h*0.6));
+        if(d<bd){ bd=d; best=s; }
+      });
+      return best;
+    }
+    let tries=0;
+    // which pan this drop belongs in — null means send it back to the table
+    function dropSide(a){
+      const side = nearestSide(a), r = panRect(side), PAD=140;
+      const cx=a.x+W/2, cy=a.y+H/2;
+      // 1. anywhere over that pan (generously padded)
+      if(padded(r, a, PAD)) return side;
       // 2. or close to the seat itself
-      const t=target();
-      if(Math.hypot(a.x-t.x, a.y-t.y) < Math.max(360, W*1.8)) return true;
-      // 3. or simply carried nearer the pan than to where it started
+      const t=seatOf(side);
+      if(Math.hypot(a.x-t.x, a.y-t.y) < Math.max(360, W*1.8)) return side;
+      // 3. when only one pan is free, dropping it on the busy one still counts:
+      //    it slides across into the free pan rather than bouncing home
+      if(SIDES.length===1 && OTHER.some(s=>padded(panRect(s), a, PAD))) return side;
+      // 4. or simply carried nearer the pan than to where it started
       const dPan  = Math.hypot(cx-(r.x+r.w/2), cy-(r.y+r.h*0.6));
       const dHome = Math.hypot(cx-(home.x+W/2), cy-(home.y+H/2));
-      if(dPan < dHome) return true;
-      // 4. and never let a child get stuck: take the third honest attempt
-      return (++tries >= 3) && dPan < dHome*2.2;
+      if(dPan < dHome) return side;
+      // 5. and never let a child get stuck: take the third honest attempt
+      return ((++tries >= 3) && dPan < dHome*2.2) ? side : null;
     }
 
     async function runHint(){
       const me = ++hintToken;
       while(me===hintToken && !finished){
-        const a=at(), t=target();
+        const a=at(), t=seatOf(nearestSide(a));
         const ax=a.x+W/2, ay=a.y+H/2, tx=t.x+W/2, ty=t.y+H/2;
         setHand(ax, ay);                       // finger right on the object
         layerOn(handEl);
@@ -2489,8 +2519,10 @@ function dragToPan(el, home, side, off, W, H){
       clearInterval(pulseTimer);
       const beat=()=>{
         if(!dragging){ clearInterval(pulseTimer); pulseTimer=null; return; }
-        const r=panRect();
-        ringWave(r.x+r.w/2, r.y+r.h*0.72, '#9BE7FF');
+        SIDES.forEach(s=>{
+          const r=panRect(s);
+          ringWave(r.x+r.w/2, r.y+r.h*0.72, '#9BE7FF');
+        });
       };
       beat();
       pulseTimer=setInterval(beat, 620);
@@ -2534,7 +2566,8 @@ function dragToPan(el, home, side, off, W, H){
       el.animate([{transform:'scale(1.09)'},{transform:'scale(1)'}],{duration:180, fill:'forwards'});
       el.classList.remove('held');
       const a=at();
-      if(overPan(a)) await snapIn(a, target());
+      const side = dropSide(a);
+      if(side) await snapIn(a, side);
       else await goHome(a);
     }
 
@@ -2552,8 +2585,9 @@ function dragToPan(el, home, side, off, W, H){
       if(cancelActiveDrag === cleanup) cancelActiveDrag = null;
     }
 
-    async function snapIn(from, t){
+    async function snapIn(from, side){
       cleanup();
+      const t  = seatOf(side);
       const k0 = BAL.group.scale;
       el.style.transformOrigin='0 0';
       await tween(150,(k)=>{                            // snappy: it just drops in
@@ -2571,7 +2605,7 @@ function dragToPan(el, home, side, off, W, H){
       clipToRim(el, off.dx, off.dy, W);
       RIDERS.push({el, side, dx:off.dx, dy:off.dy});
       setTilt(curTilt);
-      resolve();
+      resolve(side);
     }
     async function goHome(from){
       SFX.tap();
