@@ -689,18 +689,42 @@ const SHEETS = {
           anchors:[[230.4,359.5],[230.4,359.5],[230.4,359.5],[230.4,359.5],
                    [230.4,359.5],[230.4,359.5],[230.4,359.5],[230.4,359.5]] },
 
-  // JUMP — 2x4 grid. Unlike the old sheet this one has NO arc drawn into it
-  // (every frame's feet sit at roughly the same height), so the hop is driven
-  // from code via `lift` below. The birds are placed all over their cells
-  // (feet swing across 182px), so X anchors on the bounding-box centre +25.25
-  // — the average feet-to-body offset of the grounded frames. That holds her
-  // body rock steady while still letting her lean.
-  jump: { src:A.jump, cols:2, rows:4, frames:8, fps:8, inset:3,
-          w:1086, h:1448, ref:343, yPerFrame:true, refBottom:347,
-          anchors:[[332.75,347],[233.75,346],[362.75,361],[274.25,343],
-                   [364.75,312],[266.25,361],[371.75,330],[262.75,345]],
-          //     stand prep  rise  rise  APEX  fall  land  stand
-          lift:  [0,   0.06, 0.46, 0.86, 1.00, 0.58, 0.02, 0] },
+  // JUMP — 3x4 grid, 12 frames, 400px cells. The sheet is REBUILT from the
+  // artwork rather than used raw (source art and the rebuilt sheet both sit in
+  // _source-assets as 'bird happy jump .png' / '(registered).png'), because as
+  // drawn it is 12 loose poses, not an animation:
+  //   • the birds sat anywhere in their cells and several overflowed them by up
+  //     to 17px, crossing into the neighbouring frame;
+  //   • their drawn scale varied 6%;
+  //   • and tucked-leg and legs-out poses alternate in reading order, so played
+  //     0->11 she bounces three times in one second.
+  // So each bird was lifted out as its own connected shape (which also drops
+  // three stray 1px specks and makes the overflow harmless), scaled to the
+  // sheet average, registered onto ONE anchor — her feet at 200,350 in every
+  // cell, hence the single entry in `anchors`, which paint() reuses for every
+  // frame — and written back in HOP ORDER:
+  //   slot 0  1   2  | 3  4  5  6  7 | 8  9  10 11
+  //   src  11 4   3  | 1  2  9  6  5 | 7  8  10  0
+  //   stand prep push| ---- airborne ----| reach absorb up stand
+  // The five tucked poses (src 1,2,9,6,5) have no feet to stand on, so they
+  // were registered on their cap instead — the legs-out poses put the feet
+  // 219px below the cap bottom — which keeps the whole arc in `lift` below.
+  //   Scale was measured as sqrt(capW*capH) of the blue cap: the cap's WIDTH
+  //   alone swings with her head tilt, while that geometric mean cancels the
+  //   foreshortening.
+  // ref 339 = capGM 138 x the talk sheet's own ref/capGM (2.4544), so her HEAD
+  // is exactly the size it is in the talk and fly sheets and does not pop on
+  // the cross-fade. This sheet draws her with shorter legs than the talk sheet,
+  // so she stands a touch under BIRD_H here — that is the artwork, not a slip.
+  jump: { src:A.jump, cols:3, rows:4, frames:12, fps:12, inset:3,
+          w:1200, h:1600, ref:339, yPerFrame:true, refBottom:350,
+          anchors:[[200,350]],
+          // How high she is off the ground, 0..1 of JUMP_H. liftAt() spreads the
+          // keys evenly over the hop, so key i lands at p=i/11 while frame i is
+          // on screen around p=(i+0.5)/12 — a half-frame lead. These keys are
+          // solved for that: sampled at each frame's own moment they give
+          //   0 | 0 | 17 | 92 | APEX 168 | 160 | 104 | 50 | 10 | 1 | 0 | 0 px.
+          lift: [0, 0, 0, 0.493, 1.002, 0.952, 0.618, 0.286, 0.031, 0, 0, 0] },
   // TALK — 3x4 grid, 12 frames. Beautifully registered artwork: her feet sit
   // within 2.5px across every frame, so per-frame feet anchoring keeps her
   // planted with no wobble at all.
@@ -796,7 +820,18 @@ const easeInOutCubic = t => t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
 const easeOutBack = t => { const c1=1.70158,c3=c1+1; return 1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2); };
 const wait = ms => new Promise(r=>setTimeout(r, ms*PACE));
 
-function loadImage(src){ return loadImageURL(encodeURI(src)); }
+/* Every asset lives under a folder that _headers / vercel.json serve as
+   `max-age=31536000, immutable`, and the preloader fetches with
+   cache:'force-cache' — so once a browser has a copy of a path it keeps it for
+   a YEAR and never asks again. Re-exporting art under the same filename then
+   leaves the player looking at the old sheet cut with the new sheet's grid,
+   which is how a sprite ends up sliced down the middle.
+   Every asset URL therefore carries this version. BUMP IT whenever any file in
+   bird/, things/, game assets/, weight machine/ or sounds/ is re-exported. */
+const ASSET_VER = '2026-09-01a';
+const assetURL = path => encodeURI(path) + '?v=' + ASSET_VER;
+
+function loadImage(src){ return loadImageURL(assetURL(src)); }
 function loadImageURL(url){
   return new Promise((res,rej)=>{
     const im=new Image();
@@ -1319,7 +1354,13 @@ function prepSheet(cfg, img){
   // If the artwork was swapped for a different-sized file the baked-in
   // measurements no longer apply — fall back to something sane.
   if(img.naturalWidth !== cfg.w || img.naturalHeight !== cfg.h){
-    console.warn('sheet changed size, using fallback anchors:', cfg.src);
+    // Usually a stale cached copy (see ASSET_VER) or art re-exported without
+    // updating the numbers below. The grid cannot be guessed, so if the old
+    // sheet had a different cols/rows the frames WILL be cut across — say
+    // exactly what arrived so that is obvious from the console alone.
+    console.warn('sheet size mismatch for', cfg.src,
+      '— expected', cfg.w+'x'+cfg.h, 'but got', img.naturalWidth+'x'+img.naturalHeight,
+      '; falling back to centred anchors. Bump ASSET_VER if the art changed.');
     cfg.ref = cfg.fh*0.85;
     cfg.refBottom = cfg.fh*0.93;
     cfg.anchors = Array.from({length:cfg.frames}, ()=>[cfg.fw*0.5, cfg.fh*0.93]);
@@ -1484,8 +1525,8 @@ const ASSET_BYTES = {   // real on-disk sizes, generated from the files
   "game assets/toy bike.webp": 180748,
   "game assets/mobile.webp": 185990,
   "game assets/start screen.webp": 200038,
-  "bird/bird happy jump .webp": 239216,
   "bird/flying bird sprite sheet.webp": 270606,
+  "bird/bird happy jump .webp": 282418,
   "bird/bird talking stand sprite sheet.webp": 329302,
   "sounds/bg music.ogg": 2975868
 };
@@ -1527,7 +1568,7 @@ async function preloadAll(onProgress, onAsset){
     const ac = new AbortController();
     const bail = setTimeout(()=>ac.abort(), PRELOAD_TIMEOUT_MS);
     try{
-      const res = await fetch(encodeURI(path), {signal:ac.signal, cache:'force-cache'});
+      const res = await fetch(assetURL(path), {signal:ac.signal, cache:'force-cache'});
       if(!res.ok) throw new Error(res.status);
       const len = +res.headers.get('content-length');
       if(len > 0) weight[path] = len;      // refine the estimate with the truth
@@ -1566,7 +1607,7 @@ async function preloadAll(onProgress, onAsset){
 
 /* use the local copy if we got one, otherwise the original URL, and always
    leave a one-shot fallback in case the blob itself fails to decode */
-function srcFor(path){ return blobFor[path] || encodeURI(path); }
+function srcFor(path){ return blobFor[path] || assetURL(path); }
 /* point an element at its preloaded copy, with a one-shot revert armed */
 function setImg(el, key){
   const path = A[key];
@@ -1577,7 +1618,7 @@ function withBlobFallback(el, path){
   if(!blobFor[path]) return;
   el.addEventListener('error', function once(){
     el.removeEventListener('error', once);
-    el.src = encodeURI(path);
+    el.src = assetURL(path);
     if(el.tagName === 'AUDIO' && !el.paused) el.play().catch(()=>{});
   });
 }
@@ -2833,7 +2874,7 @@ function happyJump(){
       if(p<1) requestAnimationFrame(arc);
     })(j0);
 
-    const apex = DUR*0.57;
+    const apex = DUR*0.37;          // frame 4 of 12 is the top of the hop
     // sparkles at the top of the jump
     setTimeout(()=>{
       const hx=LAYOUT.bird.footX, hy=LAYOUT.bird.footY-JUMP_H-BIRD_H*0.95;
@@ -2843,11 +2884,12 @@ function happyJump(){
       for(let i=0;i<14;i++) setTimeout(()=>spawnStar(hx+rand(-140,140), hy+rand(-60,90),{g:-.02}), i*38);
       flash.animate([{opacity:0},{opacity:.34},{opacity:0}],{duration:340,easing:'ease-out'});
     }, apex);
-    // little landing puff at the end
+    // little landing puff as she touches down (slot 8), not at the very end —
+    // the last three frames are her absorbing the landing and standing up again
     setTimeout(()=>{
       SFX.pop();
       for(let i=0;i<10;i++) spawnDust(LAYOUT.bird.footX+rand(-55,55), LAYOUT.bird.footY-rand(0,10));
-    }, DUR*0.86);
+    }, DUR*0.70);
   });
 }
 
