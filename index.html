@@ -631,6 +631,7 @@ const A = {
   fly      : "bird/flying bird sprite sheet.webp",
   jump     : "bird/bird happy jump .webp",
   talk     : "bird/bird talking stand sprite sheet.webp",
+  dance    : "bird/dancing end screen .webp",
   beam     : "weight machine/weight tray holder.webp",
   col      : "weight machine/mid part of weight machine.webp",
   base     : "weight machine/whole weight stand.webp",
@@ -728,6 +729,25 @@ const SHEETS = {
   // TALK — 3x4 grid, 12 frames. Beautifully registered artwork: her feet sit
   // within 2.5px across every frame, so per-frame feet anchoring keeps her
   // planted with no wobble at all.
+  // DANCE — the end-screen sheet: 4x4, 16 standing poses that loop as a sway.
+  // Registered the same way as the jump sheet (source and rebuilt sheet in
+  // _source-assets as 'dancing end screen .png' / '(registered).png'), but with
+  // NO resampling: this artwork is drawn at a genuinely constant scale (her
+  // standing height varies 1.7%), so all 16 frames are the original pixels,
+  // moved by whole pixels onto one anchor — feet at 170,355 in every 320x380
+  // cell, baseline landing on 355.000 across all 16.
+  //   Scale could not be checked off the cap here the way the jump sheet was:
+  //   she bobs her head so hard that the cap's box swings 62..106px tall, which
+  //   made sqrt(capW*capH) useless. Her cap-to-feet height is the stable
+  //   measure on an all-standing sheet, so ref comes from that instead — 330+4,
+  //   the same +4 convention the talk and fly sheets were measured with, which
+  //   stands her at exactly the height she talks at.
+  // X is anchored on her BODY (bounding-box centre +10.9), not her feet: the
+  // feet shuffle 70px side to side across the cycle — that IS the dance — and
+  // anchoring on them would swing her whole body about instead.
+  dance:{ src:A.dance, cols:4, rows:4, frames:16, fps:16, inset:3,
+          w:1280, h:1520, ref:334, yPerFrame:true, refBottom:355,
+          anchors:[[170,355]] },
   talk: { src:A.talk, cols:3, rows:4, frames:12, fps:7, inset:3,
           w:1024, h:1536, ref:377, yPerFrame:true, refBottom:382,
           anchors:[[186.5,380],[188.0,380],[186.5,380],
@@ -1528,6 +1548,7 @@ const ASSET_BYTES = {   // real on-disk sizes, generated from the files
   "bird/flying bird sprite sheet.webp": 270606,
   "bird/bird happy jump .webp": 282418,
   "bird/bird talking stand sprite sheet.webp": 329302,
+  "bird/dancing end screen .webp": 353714,
   "sounds/bg music.ogg": 2975868
 };
 
@@ -1701,6 +1722,7 @@ async function boot(){
   prepSheet(SHEETS.fly,  images.fly);
   prepSheet(SHEETS.jump, images.jump);
   prepSheet(SHEETS.talk, images.talk);
+  prepSheet(SHEETS.dance, images.dance);
 
   await wait(200);
   revealStart();
@@ -2158,6 +2180,7 @@ async function restart(){
   againBtn.getAnimations().forEach(a=>a.cancel());
 
   if(cancelActiveDrag) cancelActiveDrag();
+  if(danceStop) { danceStop(); danceStop = null; }
   stopSway(); stopIdle(); bird.stop();
   RIDERS.length = 0;
   P.length = 0; fctx.clearRect(0,0,1920,1080);
@@ -2224,6 +2247,10 @@ async function finale(){
   flash.animate([{opacity:0},{opacity:.30},{opacity:0}],{duration:540, easing:'ease-out'});
   later(()=>{ SFX.confettiPop(); confettiBurst(90); }, 1000);
   later(()=>confettiBurst(70), 2100);
+
+  // ---- and she dances, right there on the table, for five seconds ----
+  await danceFor(5000, SC3.stand.h);
+  await wait(200);
 
   const headY = SC3.stand.footY - SC3.stand.h;
   await speech(FINALE_LINES[0], SC3.stand.footX, headY, 1000, 'talk');
@@ -2890,6 +2917,42 @@ function happyJump(){
       SFX.pop();
       for(let i=0;i<10;i++) spawnDust(LAYOUT.bird.footX+rand(-55,55), LAYOUT.bird.footY-rand(0,10));
     }, DUR*0.70);
+  });
+}
+
+let danceStop = null;      // set while a dance is running, so restart() can cut it short
+
+/* ---------- the end-screen dance ----------
+   She bobs on the spot for a fixed stretch of REAL seconds — the caller asks
+   for 5s and gets 5s, so the timers here are raw setTimeout rather than the
+   PACE-scaled `later`, the same way happyJump times its own apex.
+   16 frames at 16fps is a 1.00s loop, so a 5s dance is exactly five turns and
+   she finishes on the pose she started from. Each loop gets a beat: a chirp,
+   a ring and a scatter of stars, so the screen keeps moving with her. */
+function danceFor(ms=5000, h=null){
+  return new Promise(res=>{
+    const s = SHEETS.dance;
+    const loop = s.frames*1000/s.fps;           // 1000ms
+    const cx = bird.x, cy = bird.y - bird.h*0.55;
+    bird.swap('dance', {loop:true, frame:0, fade:240, height:h||bird.h});
+    bird.play();
+
+    const beats = [];
+    for(let t=0; t<ms-120; t+=loop){
+      beats.push(setTimeout(()=>{
+        SFX.chirp(.13);
+        ringWave(cx, cy, t===0 ? '#FFE9A8' : '#9BE7FF');
+        for(let i=0;i<5;i++)
+          setTimeout(()=>spawnStar(cx+rand(-190,190), cy+rand(-120,140), {g:-.012}), i*70);
+      }, t));
+    }
+    beats.push(setTimeout(()=>{
+      bird.stop();
+      // back onto the talking sheet she flew in on, ready for her lines
+      bird.swap('talk', {loop:false, frame:0, fade:260, height:h||bird.h});
+      res();
+    }, ms));
+    danceStop = ()=>{ beats.forEach(clearTimeout); };
   });
 }
 
